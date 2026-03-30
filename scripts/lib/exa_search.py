@@ -147,6 +147,8 @@ def _normalize_results(response: Dict[str, Any]) -> List[Dict[str, Any]]:
             "date_confidence": date_confidence,
             "relevance": relevance,
             "why_relevant": "",
+            "engagement": {},
+            "metadata": {},
         })
 
     sys.stderr.write(f"[Web] Exa: {len(items)} results\n")

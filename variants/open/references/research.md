@@ -1,25 +1,19 @@
 # One-Shot Research Mode
 
-Research ANY topic across Reddit, X, YouTube, Polymarket, and the web. Surface what people are actually discussing, recommending, betting on, and debating right now.
+Research recent discussion across live social, market, and grounded web sources, then turn it into a guided OpenClaw answer.
 
-## Parse User Intent
+## Parse user intent
 
-Before doing anything, parse the user's input for:
+Before calling tools, parse:
 
-1. **TOPIC**: What they want to learn about
-2. **TARGET TOOL** (if specified): Where they'll use the prompts
-3. **QUERY TYPE**:
-   - **PROMPTING** — "X prompts", "prompting for X" → copy-paste prompts
-   - **RECOMMENDATIONS** — "best X", "top X" → list of specific things
-   - **NEWS** — "what's happening with X" → current events
-   - **GENERAL** — anything else → broad understanding
+1. `TOPIC`
+2. `TARGET_TOOL` if one is named
+3. `QUERY_TYPE`: `PROMPTING`, `RECOMMENDATIONS`, `NEWS`, `COMPARISON`, or `GENERAL`
 
-**Do NOT ask about target tool before research.** Run research first, ask after.
+Display this pre-flight block before the first tool call:
 
-**Display your parsing** before calling tools:
-
-```
-I'll research {TOPIC} across Reddit, X, YouTube, Polymarket, and the web.
+```text
+I'll research {TOPIC} across recent social, market, and web sources from the last 30 days.
 
 Parsed intent:
 - TOPIC = {TOPIC}
@@ -29,125 +23,67 @@ Parsed intent:
 Research typically takes 2-8 minutes. Starting now.
 ```
 
----
+If `TARGET_TOOL` is unknown for a prompt-oriented request, do not ask yet. Research first, then ask once with `AskUserQuestion` after showing findings.
 
-## Step 0.5: Resolve X Handle (if topic could have an X account)
+## Step 0.5: Resolve X handle
 
-If TOPIC looks like it could have its own X account - **people, creators, brands, products, tools, companies** (e.g., "Dor Brothers", "Nano Banana Pro", "Seedance"), do ONE quick WebSearch:
+If the topic could have its own X account, do one quick `WebSearch`:
 
-```
+```text
 WebSearch("{TOPIC} X twitter handle site:x.com")
 ```
 
-Extract their X handle from results (look for `x.com/{handle}` URLs or "@handle" mentions). **Verify it's the real account, not a parody/fan page** - check for verified status, official website links, consistent naming. If found, pass as `--x-handle={handle}` (no @). Skip if TOPIC is a generic concept (not an entity), already has @, uses `--quick`, or no official account exists.
+If you find a verified handle, pass `--x-handle={handle}` without `@`.
 
----
+## Run the CLI
 
-## Research Execution
-
-**Step 1: Run the research script (FOREGROUND)**
+Default one-shot runs in the OpenClaw variant should persist into the research store:
 
 ```bash
-python3 "${SKILL_ROOT}/scripts/last30days.py" "$ARGUMENTS" --emit=compact --store 2>&1  # Add --x-handle=HANDLE if resolved
+python3 "${SKILL_ROOT}/scripts/last30days.py" $ARGUMENTS --emit=compact --store
 ```
 
-Use a **timeout of 300000** (5 minutes). The `--store` flag persists findings for watchlist/briefing integration.
+Use these variants when the user asked for them:
 
-The script auto-detects: API keys, Bird CLI, yt-dlp, web search backends.
+- `--quick` for a fast first pass
+- `--deep` for maximum recall
+- `--emit=json` only for machine-readable output
+- `--search=` only when the user explicitly restricted sources
 
-**Read the ENTIRE output.** It contains Reddit, X, YouTube, AND web sections.
+## Web supplementation
 
----
+Do not guess whether native web is available. Detect it explicitly:
 
-**Step 2: WebSearch (supplement)**
+1. Run `python3 "${SKILL_ROOT}/scripts/last30days.py" --diagnose` before the main command when you need to decide on fallback up front.
+2. Treat native grounded web as available only when `native_web_backend` is not `null` and `"grounding"` appears in `available_sources`.
+3. If you already ran the main command, the CLI banner and completion line also tell you whether `Web` was active.
 
-After the script finishes, use your WebSearch tool for additional coverage.
+If native grounded web retrieval is missing by those signals, use the host `WebSearch` tool after the CLI run and fold those results into the synthesis.
 
-Choose queries based on QUERY_TYPE:
+Recommended queries:
 
-- **RECOMMENDATIONS**: `best {TOPIC} recommendations`, `{TOPIC} list examples`
-- **NEWS**: `{TOPIC} news 2026`, `{TOPIC} announcement update`
-- **PROMPTING**: `{TOPIC} prompts examples 2026`, `{TOPIC} techniques tips`
-- **GENERAL**: `{TOPIC} 2026`, `{TOPIC} discussion`
+- `PROMPTING`: `{TOPIC} prompts examples`, `{TOPIC} techniques tips`
+- `RECOMMENDATIONS`: `best {TOPIC}`, `{TOPIC} examples`
+- `NEWS`: `{TOPIC} news`, `{TOPIC} update`
+- `COMPARISON`: `{TOPIC} comparison`
+- `GENERAL`: `{TOPIC} discussion`, `{TOPIC} 2026`
 
-Rules:
-- **USE THE USER'S EXACT TERMINOLOGY**
-- EXCLUDE reddit.com, x.com, twitter.com (covered by script)
-- Do NOT output "Sources:" list
+## Display results
 
----
+Do not return the raw compact report unframed. Turn the research into a guided OpenClaw answer with:
 
-## Synthesis
+1. `What I learned`
+2. `Stats`
+3. A short invitation with 2-3 concrete follow-up suggestions based on the actual findings
 
-**Judge Agent rules:**
-1. Weight Reddit/X HIGHER (engagement signals)
-2. Weight YouTube HIGH (views + transcript content)
-3. Weight web LOWER (no engagement data)
-4. Identify cross-source patterns (strongest signals)
-5. Extract top 3-5 actionable insights
-6. **Prediction markets are high-signal when relevant** - real money on outcomes cuts through opinion. Prefer structural/long-term markets (championship > regular season, regime change > near-term deadline). When the topic is an outcome in a multi-outcome market, call out that specific outcome's odds and movement. Weave odds into narrative: "Polymarket has X at Y% (up/down Z%)"
+For comparison requests, include a quick verdict and a short head-to-head.
 
-**Ground synthesis in ACTUAL research, not pre-existing knowledge.**
+For prompt-oriented requests:
 
-### Citation Rules
+1. explain the research-backed patterns briefly
+2. if needed, ask once which tool the prompt is for
+3. write one copy-paste-ready prompt that matches the format the research says works
 
-- Cite sparingly: 1-2 sources per topic
-- Priority: @handles > r/subreddits > YouTube channels > web sources
-- Use publication names, never raw URLs
-- Lead with people, not publications
+## Follow-up behavior
 
----
-
-## Display Results
-
-**1. "What I learned"** (format depends on QUERY_TYPE)
-
-**If RECOMMENDATIONS** — show specific items with sources:
-```
-Most mentioned:
-
-[Name] - {n}x mentions
-Use Case: [what it does]
-Sources: @handle1, r/sub, blog.com
-```
-
-**If PROMPTING/NEWS/GENERAL** — show synthesis:
-```
-What I learned:
-
-**{Topic 1}** — [1-2 sentences, per @handle or r/sub]
-
-KEY PATTERNS:
-1. [Pattern] — per @handle
-2. [Pattern] — per r/sub
-```
-
-**2. Stats box** (calculate from actual output):
-```
----
-All agents reported back!
-|- Reddit: {N} threads | {N} upvotes | {N} comments
-|- X: {N} posts | {N} likes | {N} reposts
-|- YouTube: {N} videos | {N} views | {N} with transcripts
-|- Polymarket: {N} markets | {summary of up to 5 most relevant market odds}
-|- Web: {N} pages (supplementary)
-|- Top voices: @{handle1}, @{handle2} | r/{sub1}, r/{sub2}
----
-```
-
-**CRITICAL: Omit any source line that returned 0 results.** Do NOT show "0 threads", "0 stories", "0 markets", or "(no results this cycle)". If a source found nothing, DELETE that line entirely.
-
-**3. Invitation** with 2-3 specific follow-up suggestions based on research.
-
----
-
-## Follow-Up
-
-After research, you are an **EXPERT** on this topic.
-
-- **QUESTION** → Answer from research (no new searches)
-- **GO DEEPER** → Elaborate from findings
-- **CREATE/PROMPT** → Write ONE prompt using research insights
-- **Different topic** → Run new research
-
-When writing prompts, match the FORMAT the research recommends (JSON, structured, etc.).
+After the first answer, stay in expert mode for this topic. Use the stored findings and the just-completed research for follow-ups. Only run new research when the user changes topics.

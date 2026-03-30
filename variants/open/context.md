@@ -1,16 +1,12 @@
-# last30days Context
+# Open Variant Context
 
-Agent memory for improving research quality over time.
+Keep this file as lightweight working memory for the persistent OpenClaw wrapper.
 
-## User Preferences
-<!-- Record preferences discovered during interactions -->
-<!-- e.g., "Prefers detailed technical analysis over general summaries" -->
+Track only durable facts that improve future watchlist, briefing, or history runs:
 
-## Source Quality Notes
-<!-- Record which sources work best for which topics -->
-<!-- e.g., "r/LocalLLaMA is highest signal for AI hardware topics" -->
-<!-- e.g., "@kaboratech provides reliable AI tool reviews" -->
+- preferred sources or sources to distrust
+- briefing tone and format preferences
+- recurring watched entities
+- scheduling or budget preferences
 
-## Interaction History
-<!-- Record topics researched and useful follow-up patterns -->
-<!-- e.g., "2026-02-14: Researched 'AI video tools', user wanted Runway vs Kling comparison" -->
+Do not store secrets here.

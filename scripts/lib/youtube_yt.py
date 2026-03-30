@@ -1,4 +1,4 @@
-"""YouTube search and transcript extraction via yt-dlp for /last30days v2.1.
+"""YouTube search and transcript extraction via yt-dlp for the v3.0.0 pipeline.
 
 Uses yt-dlp (https://github.com/yt-dlp/yt-dlp) for both YouTube search and
 transcript extraction. No API keys needed — just have yt-dlp installed.
@@ -23,33 +23,41 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 # Depth configurations: how many videos to search / transcribe
 DEPTH_CONFIG = {
-    "quick": 10,
-    "default": 20,
+    "quick": 6,
+    "default": 8,
     "deep": 40,
 }
 
 TRANSCRIPT_LIMITS = {
-    "quick": 3,
-    "default": 5,
+    "quick": 0,
+    "default": 2,
     "deep": 8,
 }
 
 # Max words to keep from each transcript
 TRANSCRIPT_MAX_WORDS = 5000
 
+from . import http, log
 from .relevance import token_overlap_relevance as _compute_relevance
 
 
-def extract_transcript_highlights(transcript: str, topic: str, limit: int = 5) -> List[str]:
+def extract_transcript_highlights(transcript: str, topic: str, limit: int = 5) -> list[str]:
     """Extract quotable highlights from a YouTube transcript.
 
-    Similar to reddit_enrich.extract_comment_insights() but for
-    continuous speech-to-text rather than threaded comments.
+    Filters filler (subscribe, welcome back, etc.), scores sentences by
+    specificity (numbers, proper nouns, topic relevance), and returns
+    the top highlights.
     """
     if not transcript:
         return []
 
     sentences = re.split(r'(?<=[.!?])\s+', transcript)
+
+    # Fallback for punctuation-free transcripts (common with auto-captions):
+    # chunk into ~20-word segments so they pass the 8-50 word filter.
+    if len(sentences) <= 1 and len(transcript.split()) > 50:
+        words = transcript.split()
+        sentences = [' '.join(words[i:i+20]) for i in range(0, len(words), 20)]
 
     filler = [
         r"^(hey |hi |what's up|welcome back|in today's video|don't forget to)",
@@ -87,9 +95,7 @@ def extract_transcript_highlights(transcript: str, topic: str, limit: int = 5) -
 
 
 def _log(msg: str):
-    """Log to stderr."""
-    sys.stderr.write(f"[YouTube] {msg}\n")
-    sys.stderr.flush()
+    log.source_log("YouTube", msg, tty_only=False)
 
 
 def is_ytdlp_installed() -> bool:
@@ -195,9 +201,9 @@ def search_youtube(
             continue
 
         video_id = video.get("id", "")
-        view_count = video.get("view_count") or 0
-        like_count = video.get("like_count") or 0
-        comment_count = video.get("comment_count") or 0
+        view_count = video.get("view_count") if video.get("view_count") is not None else 0
+        like_count = video.get("like_count") if video.get("like_count") is not None else 0
+        comment_count = video.get("comment_count") if video.get("comment_count") is not None else 0
         upload_date = video.get("upload_date", "")  # YYYYMMDD
 
         # Convert YYYYMMDD to YYYY-MM-DD
@@ -205,6 +211,7 @@ def search_youtube(
         if upload_date and len(upload_date) == 8:
             date_str = f"{upload_date[:4]}-{upload_date[4:6]}-{upload_date[6:8]}"
 
+        description = str(video.get("description", ""))[:500]
         items.append({
             "video_id": video_id,
             "title": video.get("title", ""),
@@ -217,8 +224,9 @@ def search_youtube(
                 "comments": comment_count,
             },
             "duration": video.get("duration"),
-            "relevance": _compute_relevance(core_topic, video.get("title", "")),
+            "relevance": _compute_relevance(core_topic, f"{video.get('title', '')} {description}"),
             "why_relevant": f"YouTube: {video.get('title', core_topic)[:60]}",
+            "description": description,
         })
 
     # Soft date filter: prefer recent items but fall back to all if too few
@@ -479,11 +487,16 @@ def fetch_transcripts_parallel(
                 vid = futures[future]
                 try:
                     results[vid] = future.result()
-                except Exception:
+                except (OSError, subprocess.SubprocessError) as exc:
+                    _log(f"Transcript fetch error for {vid}: {exc}")
+                    results[vid] = None
+                except Exception as exc:
+                    _log(f"Unexpected transcript error for {vid}: {type(exc).__name__}: {exc}")
                     results[vid] = None
 
     got = sum(1 for v in results.values() if v)
-    _log(f"Got transcripts for {got}/{len(video_ids)} videos")
+    errors = sum(1 for v in results.values() if v is None)
+    _log(f"Got transcripts for {got}/{len(video_ids)} videos ({errors} failed)")
     return results
 
 
@@ -513,8 +526,10 @@ def search_and_transcribe(
 
     # Step 2: Fetch transcripts for top N by views
     transcript_limit = TRANSCRIPT_LIMITS.get(depth, TRANSCRIPT_LIMITS["default"])
-    top_ids = [item["video_id"] for item in items[:transcript_limit]]
-    transcripts = fetch_transcripts_parallel(top_ids)
+    transcripts: Dict[str, Optional[str]] = {}
+    if transcript_limit > 0:
+        top_ids = [item["video_id"] for item in items[:transcript_limit]]
+        transcripts = fetch_transcripts_parallel(top_ids)
 
     # Step 3: Attach transcripts and extract highlights
     core_topic = _extract_core_subject(topic)

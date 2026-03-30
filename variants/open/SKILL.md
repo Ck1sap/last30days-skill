@@ -1,35 +1,79 @@
 ---
 name: last30days
-version: "2.1-open"
-description: "Research topics, manage watchlists, get briefings, query history. Also triggered by 'last30'. Sources: Reddit, X, YouTube, web."
-argument-hint: 'last30 AI video tools, last30 watch my competitor every week, last30 give me my briefing'
+version: "3.0.0"
+description: "Persistent last-30-days research for OpenClaw: one-shot research, watchlists, briefings, and history on top of the v3 engine."
+argument-hint: 'last30 watch "competitors", last30 briefing, last30 history "AI video", last30 codex vs claude code'
 allowed-tools: Bash, Read, Write, AskUserQuestion, WebSearch
+homepage: https://github.com/mvanhorn/last30days-skill
+repository: https://github.com/mvanhorn/last30days-skill
+author: mvanhorn
+license: MIT
+user-invocable: true
+metadata:
+  openclaw:
+    emoji: "📰"
+    requires:
+      optionalEnv:
+        - GOOGLE_API_KEY
+        - BRAVE_API_KEY
+        - SERPER_API_KEY
+        - SCRAPECREATORS_API_KEY
+        - OPENAI_API_KEY
+        - XAI_API_KEY
+        - BSKY_HANDLE
+        - BSKY_APP_PASSWORD
+        - TRUTHSOCIAL_TOKEN
+        - AUTH_TOKEN
+        - CT0
+      bins:
+        - node
+        - python3
+    files:
+      - "scripts/*"
+      - "variants/open/*"
+      - "variants/open/references/*"
+    homepage: https://github.com/mvanhorn/last30days-skill
+    tags:
+      - research
+      - watchlist
+      - briefing
+      - history
+      - web-search
+      - multi-source
+      - analysis
 ---
 
-# last30days (open variant): Research + Watchlist + Briefings
+# last30days v3.0.0 (Open Variant)
 
-Multi-mode research skill with persistent knowledge accumulation.
+Use this wrapper when you want persistent recency research instead of one-shot answers.
 
-## Command Routing
+This variant keeps the v3 pipeline:
 
-Parse the user's first argument to determine the mode:
+1. query planning
+2. per-(subquery, source) retrieval
+3. normalization and dedupe
+4. snippet extraction
+5. weighted reciprocal rank fusion
+6. single-score reranking
+7. clustering
+8. cluster-first rendering
 
-| First word | Mode | Reference |
-|---|---|---|
-| `watch` | Watchlist management | `references/watchlist.md` |
-| `briefing` | Morning briefing | `references/briefing.md` |
-| `history` | Query accumulated knowledge | `references/history.md` |
-| *(anything else)* | One-shot research | `references/research.md` |
+It adds persistent workflows on top:
 
-## Setup: Find Skill Root
+- one-shot research that can store findings
+- watchlist topics
+- briefings
+- history queries
+
+## Setup: resolve the skill root
 
 ```bash
 for dir in \
   "." \
   "${CLAUDE_PLUGIN_ROOT:-}" \
   "${GEMINI_EXTENSION_DIR:-}" \
-  "$HOME/.gemini/extensions/last30days-skill" \
-  "$HOME/.gemini/extensions/last30days" \
+  "$HOME/.openclaw/workspace/skills/last30days" \
+  "$HOME/.openclaw/skills/last30days" \
   "$HOME/.claude/skills/last30days" \
   "$HOME/.agents/skills/last30days" \
   "$HOME/.codex/skills/last30days"; do
@@ -42,39 +86,29 @@ if [ -z "${SKILL_ROOT:-}" ]; then
 fi
 ```
 
-Use `$SKILL_ROOT` for all script and reference file paths.
+Use `$SKILL_ROOT` for all scripts and reference files.
 
-## Load Context
+## Session context
 
-At session start, read `${SKILL_ROOT}/variants/open/context.md` for user preferences and source quality notes. Update it after interactions.
+At session start, read `${SKILL_ROOT}/variants/open/context.md`. Update it after meaningful watchlist, briefing, history, or one-shot interactions when you learn durable user preferences.
 
-## Shared Configuration
+## Runtime expectations
 
-- **Database**: `~/.local/share/last30days/research.db` (SQLite, WAL mode)
-- **Briefings**: `~/.local/share/last30days/briefs/`
-- **API keys**: `~/.config/last30days/.env` or environment variables
-- **Key priority**: env vars > config file
+- One reasoning provider is required: `GOOGLE_API_KEY` for Gemini, `OPENAI_API_KEY` for OpenAI, or `XAI_API_KEY` for xAI.
+- `BRAVE_API_KEY` enables Brave web search (recommended). `SERPER_API_KEY` is the web fallback.
+- OpenClaw can supply env vars through `~/.openclaw/.env` or `~/.openclaw/openclaw.json`.
+- `last30days` also reads process env, repo `.claude/last30days.env`, and `~/.config/last30days/.env`.
+- This open variant uses the same Brave/Serper web retrieval path as the main v3 pipeline.
 
-### API Keys
+## Command routing
 
-| Key | Required | Purpose |
-|---|---|---|
-| `OPENAI_API_KEY` | For Reddit | Reddit search via OpenAI responses API |
-| `XAI_API_KEY` | For X (fallback) | X search via xAI Grok API |
-| `PARALLEL_API_KEY` | Optional | Web search via Parallel AI |
-| `BRAVE_API_KEY` | Optional | Web search via Brave Search |
-| `OPENROUTER_API_KEY` | Optional | Web search via Perplexity Sonar Pro |
+Interpret the first word of the user request:
 
-Bird CLI provides free X search if installed. YouTube search uses yt-dlp (free).
+| First word | Mode | Reference |
+| --- | --- | --- |
+| `watch` | watchlist management | `${SKILL_ROOT}/variants/open/references/watchlist.md` |
+| `briefing` | briefing generation | `${SKILL_ROOT}/variants/open/references/briefing.md` |
+| `history` | stored research queries | `${SKILL_ROOT}/variants/open/references/history.md` |
+| anything else | one-shot research | `${SKILL_ROOT}/variants/open/references/research.md` |
 
-Run `python3 "${SKILL_ROOT}/scripts/last30days.py" --diagnose` to check source availability.
-
-## Routing Logic
-
-After determining the mode, **read the corresponding reference file** using the Read tool:
-
-```
-Read: ${SKILL_ROOT}/variants/open/references/{mode}.md
-```
-
-Then follow the instructions in that reference file exactly.
+Read the matching reference file before acting.

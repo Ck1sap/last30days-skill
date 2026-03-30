@@ -1,4 +1,5 @@
 # Private benchmark / evaluation artifacts — never push to upstream
+tmp/search-quality*/
 docs/comparison-results/
 scripts/evaluate-synthesis.py
 scripts/generate-synthesis-inputs.py
@@ -6,12 +7,18 @@ fixtures/polymarket_sample.json
 docs/v2.1-tweets.md
 docs/30-day-anniversary-thread.md
 docs/30-day-anniversary-tweets.md
-variants/open/references/research.md
 
 # OS / tool files
 .DS_Store
 .claude/
 .entire/
+.memsearch/
+.venv/
 __pycache__/
 *.pyc
+.coverage
+htmlcov/
 mise.toml
+
+# Build artifacts
+dist/

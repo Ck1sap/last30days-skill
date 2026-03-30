@@ -1,0 +1,25 @@
+[
+  {"topic": "OpenClaw vs NanoClaw vs ZeroClaw", "query_type": "comparison",
+   "why": "Hottest AI agent comparison in Mar 2026. Tests multi-entity extraction, 3-way split."},
+
+  {"topic": "how to set up a GLP-1 supplement routine", "query_type": "how_to",
+   "why": "Trending health topic (exploding interest per Google Trends). Tests non-tech how_to."},
+
+  {"topic": "2026 March Madness", "query_type": "breaking_news",
+   "why": "Live sporting event (tournament started Mar 17). Tests broad breaking news recall."},
+
+  {"topic": "best budget noise cancelling headphones 2026", "query_type": "product",
+   "why": "Evergreen consumer query, not tech/AI. Tests product review aggregation."},
+
+  {"topic": "thoughts on OpenAI Codex pricing", "query_type": "opinion",
+   "why": "Active developer debate (Codex launched Feb 2026). Tests opinion mining from tech community."},
+
+  {"topic": "odds of US recession 2026", "query_type": "prediction",
+   "why": "Major macro topic (Newsweek Mar 17 article). Tests prediction market + news synthesis."},
+
+  {"topic": "what is retrieval augmented generation", "query_type": "concept",
+   "why": "Widely discussed AI concept, lots of content. Tests concept explanation quality."},
+
+  {"topic": "Google Wiz acquisition price and timeline", "query_type": "factual",
+   "why": "Completed Mar 11, $32B. Tests factual precision on a specific recent event."}
+]

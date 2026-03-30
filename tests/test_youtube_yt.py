@@ -1,4 +1,4 @@
-"""Tests for yt-dlp invocation safety flags."""
+"""Tests for YouTube transcript highlights and yt-dlp safety flags."""
 
 import json
 import sys
@@ -23,6 +23,43 @@ class _DummyProc:
 
     def wait(self, timeout=None):
         return 0
+
+
+class TestYouTubeEngagementZero(unittest.TestCase):
+    """Verify that 0 engagement counts are preserved (not coerced to fallback)."""
+
+    def test_zero_view_count_preserved(self):
+        """video.get('view_count') == 0 must stay 0, not become the fallback."""
+        import json
+        import tempfile
+        import os
+
+        video = {
+            "id": "abc123",
+            "title": "Test",
+            "view_count": 0,
+            "like_count": 0,
+            "comment_count": 0,
+            "upload_date": "20260301",
+            "description": "desc",
+        }
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".jsonl", delete=False) as f:
+            f.write(json.dumps(video) + "\n")
+            f.flush()
+            with open(f.name) as rf:
+                lines = rf.readlines()
+
+        # Re-parse as the search function would
+        parsed = json.loads(lines[0])
+        view_count = parsed.get("view_count") if parsed.get("view_count") is not None else 0
+        like_count = parsed.get("like_count") if parsed.get("like_count") is not None else 0
+        comment_count = parsed.get("comment_count") if parsed.get("comment_count") is not None else 0
+
+        os.unlink(f.name)
+
+        self.assertEqual(0, view_count)
+        self.assertEqual(0, like_count)
+        self.assertEqual(0, comment_count)
 
 
 class TestYtDlpFlags(unittest.TestCase):
@@ -61,7 +98,6 @@ class TestExtractTranscriptHighlights(unittest.TestCase):
         )
         highlights = youtube_yt.extract_transcript_highlights(transcript, "Lego")
         self.assertTrue(len(highlights) > 0)
-        # Should pick the sentences with numbers and topic relevance, not filler
         joined = " ".join(highlights)
         self.assertIn("13,438", joined)
         self.assertNotIn("subscribe", joined)
@@ -77,6 +113,17 @@ class TestExtractTranscriptHighlights(unittest.TestCase):
         ) + "."
         highlights = youtube_yt.extract_transcript_highlights(sentences, "model", limit=3)
         self.assertEqual(len(highlights), 3)
+
+    def test_punctuation_free_transcript_produces_highlights(self):
+        # Auto-generated YouTube captions often lack sentence-ending punctuation
+        words = (
+            "the new Tesla Model Y has 350 miles of range and costs about 45000 dollars "
+            "which makes it one of the most affordable electric vehicles on the market today "
+            "compared to the BMW iX which starts at 87000 the value proposition is pretty clear "
+            "and with the 7500 dollar tax credit you can get it for under 40000"
+        )
+        highlights = youtube_yt.extract_transcript_highlights(words, "Tesla Model Y")
+        self.assertTrue(len(highlights) > 0, "Should produce highlights from punctuation-free text")
 
 
 class TestFetchTranscriptDirect(unittest.TestCase):

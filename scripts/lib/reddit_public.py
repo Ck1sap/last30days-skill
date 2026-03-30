@@ -156,6 +156,7 @@ def _parse_posts(data: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
             },
             "relevance": _compute_relevance(score, num_comments),
             "why_relevant": "Reddit public search",
+            "metadata": {},
         })
 
     return posts

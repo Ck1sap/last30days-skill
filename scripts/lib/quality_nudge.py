@@ -4,7 +4,7 @@ Computes a quality score based on 5 core sources and builds
 a nudge message describing what the user missed and how to fix it.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import List
 
 
 # The 5 core sources
@@ -90,15 +90,17 @@ def compute_quality_score(config: dict, research_results: dict) -> dict:
             core_errored.append("x")
 
     # YouTube
-    try:
-        from . import youtube_yt
-        has_ytdlp = youtube_yt.is_ytdlp_installed()
-    except Exception:
-        has_ytdlp = False
-    if _is_youtube_active(config, research_results):
+    yt_active = _is_youtube_active(config, research_results)
+    if yt_active:
         core_active.append("youtube")
     else:
         core_missing.append("youtube")
+        # Check if configured but errored (yt-dlp installed but failed this run)
+        try:
+            from . import youtube_yt
+            has_ytdlp = youtube_yt.is_ytdlp_installed()
+        except Exception:
+            has_ytdlp = False
         if has_ytdlp and research_results.get("youtube_error"):
             core_errored.append("youtube")
 
@@ -152,36 +154,38 @@ def _build_nudge_text(core_missing: List[str], core_errored: List[str]) -> str:
     if "x" in core_missing:
         if "x" in core_errored:
             free_suggestions.append(
-                "X errored — try refreshing your browser cookies "
-                "(log into x.com, then re-run)."
+                "X/Twitter errored -- log into x.com in your browser, then re-run."
             )
         else:
             free_suggestions.append(
-                "X/Twitter: scan browser cookies automatically — "
-                "just log into x.com in any browser and re-run."
+                "X/Twitter: real-time posts with likes and reposts -- the fastest "
+                "signal for breaking topics. Log into x.com in Firefox or Safari, "
+                "then re-run (cookies are detected automatically)."
             )
 
     if "youtube" in core_missing:
         if "youtube" in core_errored:
             free_suggestions.append(
-                "YouTube errored — check that yt-dlp is up to date: "
-                "brew upgrade yt-dlp"
+                "YouTube errored -- update yt-dlp: brew upgrade yt-dlp"
             )
         else:
             free_suggestions.append(
-                "YouTube: install yt-dlp — brew install yt-dlp"
+                "YouTube: video transcripts with key moments -- often the deepest "
+                "explanations on any topic. Install yt-dlp: brew install yt-dlp (free)"
             )
 
     if "reddit_comments" in core_missing:
         if "reddit_comments" in core_errored:
             paid_suggestions.append(
-                "Reddit comments errored — check your ScrapeCreators API key "
-                "at scrapecreators.com."
+                "Reddit comments errored -- check your key at scrapecreators.com."
             )
         else:
             paid_suggestions.append(
-                "Reddit with comments: add SCRAPECREATORS_API_KEY — "
-                "100 free API calls, no credit card — scrapecreators.com"
+                "Reddit comments are often the highest-value research content -- "
+                "real user opinions with upvote signals. Currently active with "
+                "titles only. Get a free key at scrapecreators.com (100 free calls, "
+                "no credit card) to unlock full threads with comments, plus TikTok "
+                "and Instagram."
             )
 
     if free_suggestions:
