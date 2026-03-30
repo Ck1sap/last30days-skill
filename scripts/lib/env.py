@@ -499,7 +499,11 @@ def get_missing_keys(config: Dict[str, Any]) -> str:
     from . import bird_x
     has_bird = bird_x.is_bird_installed() and bird_x.is_bird_authenticated()
 
-    has_x = has_xai or has_bird
+    # Check if xurl provides X access (free X Developer App, official API v2)
+    from . import xurl_x
+    has_xurl = xurl_x.is_available()
+
+    has_x = has_xai or has_bird or has_xurl
 
     if has_reddit and has_x and has_web:
         return 'none'
@@ -592,6 +596,7 @@ def get_x_source(config: Dict[str, Any]) -> Optional[str]:
     Returns:
         'bird' if Bird is installed and authenticated,
         'xai' if XAI_API_KEY is configured,
+        'xurl' if xurl CLI is installed and authenticated,
         None if no X source available.
     """
     source, _method = get_x_source_with_method(config)
@@ -605,14 +610,16 @@ def get_x_source_with_method(config: Dict[str, Any]) -> tuple[Optional[str], Opt
       1. AUTH_TOKEN/CT0 (env var or .env) → Bird with method "env"
       2. AUTH_TOKEN/CT0 (browser cookies) → Bird with method "browser-{browser}"
       3. XAI_API_KEY → xAI with method "api"
-      4. None
+      4. xurl CLI (official X API v2, OAuth2) → xurl with method "oauth2"
+      5. None
 
     Args:
         config: Configuration dict from get_config()
 
     Returns:
-        Tuple of (source, method) where source is 'bird', 'xai', or None
-        and method is 'env', 'browser-chrome', 'browser-firefox', 'browser-safari', 'api', or None.
+        Tuple of (source, method) where source is 'bird', 'xai', 'xurl', or None
+        and method is 'env', 'browser-chrome', 'browser-firefox', 'browser-safari',
+        'api', 'oauth2', or None.
     """
     from . import bird_x
 
@@ -644,6 +651,11 @@ def get_x_source_with_method(config: Dict[str, Any]) -> tuple[Optional[str], Opt
     # Fall back to xAI if key exists
     if config.get('XAI_API_KEY'):
         return 'xai', 'api'
+
+    # Fall back to xurl CLI (official X API v2, OAuth2, free developer app)
+    from . import xurl_x
+    if xurl_x.is_available():
+        return 'xurl', 'oauth2'
 
     return None, None
 
@@ -779,6 +791,9 @@ def get_x_source_status(config: Dict[str, Any]) -> Dict[str, Any]:
         # Bird "authenticated" only if get_x_source_with_method found explicit creds
         bird_authenticated = (source == 'bird')
 
+        from . import xurl_x as _xurl_x
+        xurl_available = _xurl_x.is_available()
+
         return {
             "source": source,
             "method": method,
@@ -786,6 +801,7 @@ def get_x_source_status(config: Dict[str, Any]) -> Dict[str, Any]:
             "bird_authenticated": bird_authenticated,
             "bird_username": None if not bird_authenticated else "env AUTH_TOKEN",
             "xai_available": xai_available,
+            "xurl_available": xurl_available,
             "can_install_bird": True,
         }
 
@@ -795,6 +811,7 @@ def get_x_source_status(config: Dict[str, Any]) -> Dict[str, Any]:
     # Use the unified resolution function for source + method
     source, method = get_x_source_with_method(config)
 
+    from . import xurl_x as _xurl_x
     return {
         "source": source,
         "method": method,
@@ -802,5 +819,6 @@ def get_x_source_status(config: Dict[str, Any]) -> Dict[str, Any]:
         "bird_authenticated": bird_status["authenticated"],
         "bird_username": bird_status["username"],
         "xai_available": xai_available,
+        "xurl_available": _xurl_x.is_available(),
         "can_install_bird": bird_status["can_install"],
     }
