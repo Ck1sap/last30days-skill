@@ -161,6 +161,7 @@ from lib import (
     instagram,
     websearch,
     xai_x,
+    xurl_x,
     youtube_yt,
     quality_nudge,
     query_type as qt,
@@ -327,7 +328,7 @@ def _search_x(
     """Search X via Bird CLI or xAI (runs in thread).
 
     Args:
-        x_source: 'bird' or 'xai' - which backend to use
+        x_source: 'bird', 'xai', or 'xurl' - which backend to use
 
     Returns:
         Tuple of (x_items, raw_response, error)
@@ -374,6 +375,21 @@ def _search_x(
             x_error = f"{type(e).__name__}: {e}"
 
         x_items = scrapecreators_x.parse_x_response(raw_response or {})
+
+        if raw_response and isinstance(raw_response, dict) and raw_response.get("error") and not x_error:
+            x_error = raw_response["error"]
+
+        return x_items, raw_response, x_error
+
+    # Use xurl CLI (official X API v2, OAuth2, free developer app)
+    if x_source == "xurl":
+        try:
+            raw_response = xurl_x.search_x(topic, depth=depth)
+        except Exception as e:
+            raw_response = {"error": str(e)}
+            x_error = f"{type(e).__name__}: {e}"
+
+        x_items = xurl_x.parse_x_response(raw_response or {}, topic=topic)
 
         if raw_response and isinstance(raw_response, dict) and raw_response.get("error") and not x_error:
             x_error = raw_response["error"]
